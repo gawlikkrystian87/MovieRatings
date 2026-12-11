@@ -137,24 +137,17 @@ function RatingsTestPage() {
   const [error, setError] = useState("");
   const [responseData, setResponseData] = useState(null);
 
-  async function callRatings(method) {
-    const titleList = titles.split(/\r?\n/).map((title) => title.trim()).filter(Boolean);
-    if (method === "POST" && titleList.length === 0) {
-      setError("Enter at least one movie title.");
-      setResponseData(null);
-      return;
-    }
-
+  async function callApi(path, method, body) {
     setLoading(true);
     setError("");
     setResponseData(null);
 
     try {
-      const response = await fetch("/api/ratings", {
+      const response = await fetch(path, {
         method,
-        ...(method === "POST" && {
+        ...(body && {
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ titles: titleList }),
+          body: JSON.stringify(body),
         }),
       });
 
@@ -177,6 +170,32 @@ function RatingsTestPage() {
     }
   }
 
+  function getTitleList() {
+    return titles.split(/\r?\n/).map((title) => title.trim()).filter(Boolean);
+  }
+
+  function callRatings(method) {
+    const titleList = getTitleList();
+    if (method === "POST" && titleList.length === 0) {
+      setError("Enter at least one movie title.");
+      setResponseData(null);
+      return;
+    }
+
+    callApi("/api/ratings", method, method === "POST" ? { titles: titleList } : null);
+  }
+
+  function callTmdb() {
+    const titleList = getTitleList();
+    if (titleList.length === 0) {
+      setError("Enter at least one movie title.");
+      setResponseData(null);
+      return;
+    }
+
+    callApi("/api/tmdb", "POST", { titles: titleList });
+  }
+
   function submitTitles(event) {
     event.preventDefault();
     callRatings("POST");
@@ -188,7 +207,7 @@ function RatingsTestPage() {
         <div>
           <p className="eyebrow">DEVELOPER TOOLS</p>
           <h1>Test ratings API</h1>
-          <p className="subtitle">Call GET or POST /api/ratings and inspect the response.</p>
+          <p className="subtitle">Call the ratings API or TMDB directly and inspect the response.</p>
         </div>
         <a className="test-link back-link" href="/">← Back to ratings</a>
       </header>
@@ -213,6 +232,14 @@ function RatingsTestPage() {
           </button>
           <button className="refresh-button test-submit" type="submit" disabled={loading}>
             {loading ? "Sending request…" : "Send POST request"}
+          </button>
+          <button
+            className="refresh-button test-submit"
+            type="button"
+            onClick={callTmdb}
+            disabled={loading}
+          >
+            {loading ? "Sending request…" : "Call TMDB directly"}
           </button>
         </div>
       </form>

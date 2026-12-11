@@ -2,12 +2,14 @@ services:
   api:
     build:
       context: .
-      dockerfile: MovieRatings.Api/Dockerfile
+      dockerfile: api/Dockerfile
     environment:
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__MovieRatings: Host=db;Port=5432;Database=movieratings;Username=movieratings;Password=${POSTGRES_PASSWORD:-local_dev_password}
       Omdb__ApiKey: ${OMDB_API_KEY:-}
       Tmdb__ApiKey: ${TMDB_API_KEY:-}
+      Cors__AllowedOrigins__0: ${BOOKMARKLET_ORIGIN_1:-https://www.netflix.com}
+      Cors__AllowedOrigins__1: ${BOOKMARKLET_ORIGIN_2:-https://netflix.com}
     ports:
       - "8080:8080"
     depends_on:

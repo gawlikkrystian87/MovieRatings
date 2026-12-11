@@ -1,7 +1,17 @@
-using MovieRatings.Api;
+using Api;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var bookmarkletOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? [];
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+        policy.WithOrigins(bookmarkletOrigins)
+            .WithMethods("POST")
+            .WithHeaders("Content-Type"));
+});
 
 var connectionString = builder.Configuration.GetConnectionString("MovieRatings")
     ?? throw new InvalidOperationException("ConnectionStrings:MovieRatings must be configured.");
@@ -11,6 +21,7 @@ builder.Services.AddHttpClient<OmdbClient>();
 builder.Services.AddHttpClient<TmdbClient>();
 
 var app = builder.Build();
+app.UseCors();
 
 var repository = app.Services.GetRequiredService<MovieRatingRepository>();
 await repository.InitializeAsync();
@@ -19,6 +30,48 @@ app.MapGet("/api/ratings", async (
     MovieRatingRepository ratings,
     CancellationToken cancellationToken) =>
     Results.Ok(new RatingsResponse(await ratings.ListAsync(cancellationToken))));
+
+app.MapPost("/api/tmdb", async (
+    TmdbRequest request,
+    TmdbClient tmdb,
+    CancellationToken cancellationToken) =>
+{
+    if (request.Titles is null || request.Titles.Count is < 1 or > 20)
+    {
+        return Results.BadRequest(new { error = "Provide between 1 and 20 movie titles." });
+    }
+
+    if (request.Titles.Any(title => string.IsNullOrWhiteSpace(title) || title.Length > 200))
+    {
+        return Results.BadRequest(new { error = "Titles must contain 1 to 200 non-whitespace characters." });
+    }
+
+    var results = new List<TmdbResult>(request.Titles.Count);
+    foreach (var title in request.Titles)
+    {
+        try
+        {
+            var englishTitle = await tmdb.FindEnglishTitleAsync(title, cancellationToken);
+            results.Add(new TmdbResult(title, englishTitle is not null, englishTitle));
+        }
+        catch (TmdbConfigurationException exception)
+        {
+            return Results.Problem(
+                title: "TMDB configuration error",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (TmdbException exception)
+        {
+            return Results.Problem(
+                title: "TMDB request failed",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+    }
+
+    return Results.Ok(new TmdbResponse(results));
+});
 
 app.MapPost("/api/ratings", async (
     RatingsRequest request,

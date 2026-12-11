@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace MovieRatings.Api;
+namespace Api;
 
 public sealed class TmdbClient(HttpClient httpClient, IConfiguration configuration)
 {

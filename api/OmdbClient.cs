@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace MovieRatings.Api;
+namespace Api;
 
 public sealed class OmdbClient(HttpClient httpClient, IConfiguration configuration)
 {
@@ -12,7 +12,7 @@ public sealed class OmdbClient(HttpClient httpClient, IConfiguration configurati
             throw new OmdbConfigurationException("Set the OMDB_API_KEY environment variable.");
         }
 
-        var url = $"https://www.omdbapi.com/?apikey={Uri.EscapeDataString(apiKey)}&t={Uri.EscapeDataString(title)}&type=movie";
+        var url = $"https://www.omdbapi.com/?apikey={Uri.EscapeDataString(apiKey)}&t={Uri.EscapeDataString(title)}";
         try
         {
             using var response = await httpClient.GetAsync(url, cancellationToken);

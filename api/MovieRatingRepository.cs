@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Npgsql;
 
-namespace MovieRatings.Api;
+namespace Api;
 
 public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
 {
@@ -44,9 +44,14 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
             SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
 
             INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
-            SELECT upper(regexp_replace(trim(title), '\s+', ' ', 'g')), title, imdb_id
-            FROM movie_ratings
-            WHERE imdb_id IS NOT NULL
+            SELECT DISTINCT ON (title_key) title_key, title, imdb_id
+            FROM (
+                SELECT upper(regexp_replace(trim(title), '\s+', ' ', 'g')) AS title_key,
+                       title, imdb_id, cached_at
+                FROM movie_ratings
+                WHERE imdb_id IS NOT NULL
+            ) AS normalized_titles
+            ORDER BY title_key, cached_at DESC, title, imdb_id
             ON CONFLICT (title_key) DO UPDATE
             SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
             """);
@@ -59,7 +64,7 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
             """
             SELECT query_title, title, year, imdb_id, imdb_rating, ratings_json,
                    COALESCE((
-                       SELECT json_agg(alias_title ORDER BY alias_title)::text
+                       SELECT json_agg(DISTINCT alias_title ORDER BY alias_title)::text
                        FROM movie_title_aliases
                        WHERE imdb_id = movie_ratings.imdb_id
                    ), '[]')
@@ -94,7 +99,7 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
             """
             SELECT title, year, imdb_id, imdb_rating, ratings_json,
                    COALESCE((
-                       SELECT json_agg(alias_title ORDER BY alias_title)::text
+                       SELECT json_agg(DISTINCT alias_title ORDER BY alias_title)::text
                        FROM movie_title_aliases
                        WHERE imdb_id = movie_ratings.imdb_id
                    ), '[]')
@@ -168,7 +173,7 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
                 """
                 INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
                 SELECT DISTINCT ON (title_key) title_key, alias_title, imdb_id
-                FROM (VALUES ($1, $2, $3), ($4, $5, $3)) AS aliases(title_key, alias_title, imdb_id)
+                FROM (VALUES ($1, $2, $5), ($3, $4, $5)) AS aliases(title_key, alias_title, imdb_id)
                 ORDER BY title_key, alias_title
                 ON CONFLICT (title_key) DO UPDATE
                 SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
