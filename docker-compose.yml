@@ -1,0 +1,31 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: MovieRatings.Api/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: 8080
+      ConnectionStrings__MovieRatings: Host=db;Port=5432;Database=movieratings;Username=movieratings;Password=${POSTGRES_PASSWORD:-local_dev_password}
+      Omdb__ApiKey: ${OMDB_API_KEY:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: movieratings
+      POSTGRES_USER: movieratings
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_password}
+    volumes:
+      - movie-ratings-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movieratings -d movieratings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  movie-ratings-data:

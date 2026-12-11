@@ -1,0 +1,41 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+artifacts/
+
+# Visual Studio and Visual Studio Code
+.vs/
+.vscode/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# .NET tooling
+*.deps.json
+*.runtimeconfig.json
+project.lock.json
+project.fragment.lock.json
+TestResults/
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+*.nuget.props
+*.nuget.targets
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and crash reports
+*.log
+*.tlog
+*.trx
+crashdumps/
+
+# OS files
+.DS_Store
+Thumbs.db
