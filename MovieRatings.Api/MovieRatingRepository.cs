@@ -19,6 +19,36 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
                 ratings_json TEXT NOT NULL,
                 cached_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+
+            CREATE TABLE IF NOT EXISTS movie_title_aliases (
+                title_key TEXT PRIMARY KEY,
+                alias_title TEXT,
+                imdb_id TEXT NOT NULL
+            );
+
+            ALTER TABLE movie_title_aliases
+            ADD COLUMN IF NOT EXISTS alias_title TEXT;
+
+            UPDATE movie_title_aliases
+            SET alias_title = title_key
+            WHERE alias_title IS NULL;
+
+            ALTER TABLE movie_title_aliases
+            ALTER COLUMN alias_title SET NOT NULL;
+
+            INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
+            SELECT title_key, query_title, imdb_id
+            FROM movie_ratings
+            WHERE imdb_id IS NOT NULL
+            ON CONFLICT (title_key) DO UPDATE
+            SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
+
+            INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
+            SELECT upper(regexp_replace(trim(title), '\s+', ' ', 'g')), title, imdb_id
+            FROM movie_ratings
+            WHERE imdb_id IS NOT NULL
+            ON CONFLICT (title_key) DO UPDATE
+            SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
             """);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -27,7 +57,12 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
     {
         await using var command = dataSource.CreateCommand(
             """
-            SELECT query_title, title, year, imdb_id, imdb_rating, ratings_json
+            SELECT query_title, title, year, imdb_id, imdb_rating, ratings_json,
+                   COALESCE((
+                       SELECT json_agg(alias_title ORDER BY alias_title)::text
+                       FROM movie_title_aliases
+                       WHERE imdb_id = movie_ratings.imdb_id
+                   ), '[]')
             FROM movie_ratings
             ORDER BY cached_at DESC, query_title;
             """);
@@ -46,7 +81,8 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
                 reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 ratings,
-                true));
+                true,
+                JsonSerializer.Deserialize<List<string>>(reader.GetString(6)) ?? []));
         }
 
         return results;
@@ -56,11 +92,24 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
     {
         await using var command = dataSource.CreateCommand(
             """
-            SELECT title, year, imdb_id, imdb_rating, ratings_json
+            SELECT title, year, imdb_id, imdb_rating, ratings_json,
+                   COALESCE((
+                       SELECT json_agg(alias_title ORDER BY alias_title)::text
+                       FROM movie_title_aliases
+                       WHERE imdb_id = movie_ratings.imdb_id
+                   ), '[]')
             FROM movie_ratings
-            WHERE title_key = $1;
+            WHERE title_key = $1
+               OR imdb_id = (
+                   SELECT imdb_id
+                   FROM movie_title_aliases
+                   WHERE title_key = $1
+               )
+               OR lower(trim(title)) = lower(trim($2))
+            LIMIT 1;
             """);
         command.Parameters.AddWithValue(NormalizeTitle(query));
+        command.Parameters.AddWithValue(query.Trim());
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -78,7 +127,8 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
             reader.IsDBNull(2) ? null : reader.GetString(2),
             reader.IsDBNull(3) ? null : reader.GetString(3),
             ratings,
-            true);
+            true,
+            JsonSerializer.Deserialize<List<string>>(reader.GetString(5)) ?? []);
     }
 
     public async Task SaveAsync(
@@ -100,7 +150,10 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
                 ratings_json = EXCLUDED.ratings_json,
                 cached_at = NOW();
             """);
-        command.Parameters.AddWithValue(NormalizeTitle(query));
+        var canonicalKey = string.IsNullOrWhiteSpace(result.ImdbId)
+            ? NormalizeTitle(query)
+            : result.ImdbId;
+        command.Parameters.AddWithValue(canonicalKey);
         command.Parameters.AddWithValue(query.Trim());
         command.Parameters.AddWithValue(result.Title ?? query.Trim());
         command.Parameters.AddWithValue((object?)result.Year ?? DBNull.Value);
@@ -108,6 +161,23 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue((object?)result.ImdbRating ?? DBNull.Value);
         command.Parameters.AddWithValue(JsonSerializer.Serialize(result.Ratings));
         await command.ExecuteNonQueryAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(result.ImdbId))
+        {
+            await using var aliasCommand = dataSource.CreateCommand(
+                """
+                INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
+                VALUES ($1, $2, $3), ($4, $5, $3)
+                ON CONFLICT (title_key) DO UPDATE
+                SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
+                """);
+            aliasCommand.Parameters.AddWithValue(NormalizeTitle(query));
+            aliasCommand.Parameters.AddWithValue(query.Trim());
+            aliasCommand.Parameters.AddWithValue(NormalizeTitle(result.Title ?? query));
+            aliasCommand.Parameters.AddWithValue(result.Title ?? query.Trim());
+            aliasCommand.Parameters.AddWithValue(result.ImdbId);
+            await aliasCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     private static string NormalizeTitle(string title) =>

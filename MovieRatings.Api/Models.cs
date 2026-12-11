@@ -12,7 +12,8 @@ public sealed record MovieRatingResult(
     string? ImdbId,
     string? ImdbRating,
     IReadOnlyList<MovieSourceRating> Ratings,
-    bool Cached);
+    bool Cached,
+    IReadOnlyList<string> Aliases);
 
 public sealed record MovieSourceRating(string Source, string Value);
 

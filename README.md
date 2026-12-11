@@ -41,6 +41,7 @@ Provide between 1 and 20 non-empty titles, each no longer than 200 characters. T
       "year": "2010",
       "imdbId": "tt1375666",
       "imdbRating": "8.8",
+      "aliases": ["Incepcja", "Inception"],
       "ratings": [
         { "source": "Internet Movie Database", "value": "8.8/10" }
       ],
@@ -50,4 +51,4 @@ Provide between 1 and 20 non-empty titles, each no longer than 200 characters. T
 }
 ```
 
-Titles are passed to OMDb as entered. A title in either language works when OMDb can resolve it; the API does not translate or guess alternate titles. A title OMDb cannot find returns a result with `"found": false`. OMDb request failures return `502 Bad Gateway`, and missing API-key configuration returns `503 Service Unavailable`.
+Titles are passed to OMDb as entered. When OMDb resolves titles to the same IMDb ID, they are stored as aliases for that movie, so Polish and English titles share one cached record. Existing cache entries are also indexed under their canonical title and IMDb ID during startup. A title OMDb cannot find returns a result with `"found": false`. OMDb request failures return `502 Bad Gateway`, and missing API-key configuration returns `503 Service Unavailable`.

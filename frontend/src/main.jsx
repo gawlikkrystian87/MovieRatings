@@ -81,7 +81,7 @@ function RatingsPage() {
                   <th scope="col">Year</th>
                   <th scope="col">IMDb</th>
                   <th scope="col">Other ratings</th>
-                  <th scope="col">Saved as</th>
+                  <th scope="col">Known titles</th>
                 </tr>
               </thead>
               <tbody>
@@ -108,7 +108,13 @@ function RatingsPage() {
                           : <span className="muted-cell">—</span>}
                       </div>
                     </td>
-                    <td className="query-cell">{movie.query}</td>
+                    <td>
+                      <div className="movie-aliases">
+                        {(movie.aliases?.length ? movie.aliases : [movie.query]).map((alias) => (
+                          <span className="movie-alias" key={alias}>{alias}</span>
+                        ))}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

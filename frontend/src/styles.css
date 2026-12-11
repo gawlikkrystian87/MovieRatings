@@ -194,14 +194,24 @@ tbody tr:first-child td {
   font-weight: 600;
 }
 
-.muted-cell,
-.query-cell {
+.muted-cell {
   color: #9299a8;
 }
 
-.query-cell {
+.movie-aliases {
+  display: flex;
+  min-width: 150px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.movie-alias {
+  padding: 4px 8px;
+  border: 1px solid #383448;
+  border-radius: 6px;
+  background: #252237;
+  color: #c4bcff;
   font-size: 12px;
-  white-space: nowrap;
 }
 
 .rating-pill {

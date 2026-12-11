@@ -42,7 +42,7 @@ public sealed class OmdbClient(HttpClient httpClient, IConfiguration configurati
             var error = GetString(root, "Error") ?? "OMDb could not find this title.";
             if (string.Equals(error, "Movie not found!", StringComparison.OrdinalIgnoreCase))
             {
-                return new MovieRatingResult(title, false, null, null, null, null, [], false);
+                return new MovieRatingResult(title, false, null, null, null, null, [], false, []);
             }
 
             throw new OmdbException(error);
@@ -71,7 +71,10 @@ public sealed class OmdbClient(HttpClient httpClient, IConfiguration configurati
             GetString(root, "imdbID"),
             GetString(root, "imdbRating"),
             ratings,
-            false);
+            false,
+            new[] { title, GetString(root, "Title") ?? title }
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray());
     }
 
     private static string? GetString(JsonElement element, string propertyName) =>
