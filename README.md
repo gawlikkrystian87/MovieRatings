@@ -1,10 +1,10 @@
 # Movie Ratings API
 
-A .NET API that accepts movie titles in English or Polish, checks PostgreSQL for a cached rating, and looks up uncached titles through OMDb. Ratings are cached by the submitted title; the cache key ignores case and repeated/leading/trailing whitespace.
+A .NET API that accepts movie titles in English or Polish, checks PostgreSQL for a cached rating, and looks up uncached titles through OMDb. When OMDb cannot find a title, TMDB searches for it in Polish and supplies an English title for a second OMDb lookup. Matched titles are stored as aliases under the same movie.
 
 ## Run with Docker Compose
 
-1. Copy `.env.example` to `.env` and set `OMDB_API_KEY` to an API key from [OMDb](https://www.omdbapi.com/apikey.aspx).
+1. Copy `.env.example` to `.env` and set `OMDB_API_KEY` from [OMDb](https://www.omdbapi.com/apikey.aspx) and `TMDB_API_KEY` from [TMDB](https://www.themoviedb.org/settings/api).
 2. Start both containers:
 
    ```powershell
@@ -51,4 +51,6 @@ Provide between 1 and 20 non-empty titles, each no longer than 200 characters. T
 }
 ```
 
-Titles are passed to OMDb as entered. When OMDb resolves titles to the same IMDb ID, they are stored as aliases for that movie, so Polish and English titles share one cached record. Existing cache entries are also indexed under their canonical title and IMDb ID during startup. A title OMDb cannot find returns a result with `"found": false`. OMDb request failures return `502 Bad Gateway`, and missing API-key configuration returns `503 Service Unavailable`.
+Titles are passed to OMDb as entered first. If OMDb cannot find one, TMDB searches the Polish title, fetches the corresponding English title, and the API retries OMDb with it. Successful lookups save the submitted and English titles as aliases for that movie. Existing cache entries are also indexed under their canonical title and IMDb ID during startup. A title neither service can resolve returns a result with `"found": false`. Service request failures return `502 Bad Gateway`, and missing API-key configuration returns `503 Service Unavailable`.
+
+The frontend displays this TMDB attribution: “This product uses the TMDB API but is not endorsed or certified by TMDB.”

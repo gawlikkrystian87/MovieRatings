@@ -37,6 +37,7 @@ function RatingsPage() {
           <p className="eyebrow">YOUR COLLECTION</p>
           <h1>Movie ratings</h1>
           <p className="subtitle">Ratings saved from your movie lookups.</p>
+          <a className="test-link" href="/test">Open the API tester →</a>
         </div>
         <button className="refresh-button" onClick={loadRatings} disabled={loading}>
           <span aria-hidden="true">↻</span>
@@ -122,9 +123,125 @@ function RatingsPage() {
           </div>
         </section>
       )}
-      <footer>Movie Ratings <span aria-hidden="true">·</span> Powered by OMDb</footer>
+      <footer>
+        Movie Ratings <span aria-hidden="true">·</span> Data from OMDb and TMDB.
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </footer>
     </main>
   );
 }
 
-createRoot(document.getElementById("root")).render(<RatingsPage />);
+function RatingsTestPage() {
+  const [titles, setTitles] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [responseData, setResponseData] = useState(null);
+
+  async function callRatings(method) {
+    const titleList = titles.split(/\r?\n/).map((title) => title.trim()).filter(Boolean);
+    if (method === "POST" && titleList.length === 0) {
+      setError("Enter at least one movie title.");
+      setResponseData(null);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setResponseData(null);
+
+    try {
+      const response = await fetch("/api/ratings", {
+        method,
+        ...(method === "POST" && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ titles: titleList }),
+        }),
+      });
+
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(`Could not read the API response (${response.status}).`);
+      }
+
+      if (!response.ok) {
+        throw new Error(data.error || data.detail || data.title || `Request failed (${response.status}).`);
+      }
+
+      setResponseData(data);
+    } catch (requestError) {
+      setError(requestError.message || "Could not send the request.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function submitTitles(event) {
+    event.preventDefault();
+    callRatings("POST");
+  }
+
+  return (
+    <main className="page-shell">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">DEVELOPER TOOLS</p>
+          <h1>Test ratings API</h1>
+          <p className="subtitle">Call GET or POST /api/ratings and inspect the response.</p>
+        </div>
+        <a className="test-link back-link" href="/">← Back to ratings</a>
+      </header>
+
+      <form className="test-form" onSubmit={submitTitles}>
+        <label htmlFor="movie-titles">Movie titles <span>One title per line</span></label>
+        <textarea
+          id="movie-titles"
+          value={titles}
+          onChange={(event) => setTitles(event.target.value)}
+          placeholder={"Inception\nThe Matrix"}
+          rows={6}
+        />
+        <div className="test-actions">
+          <button
+            className="refresh-button test-submit"
+            type="button"
+            onClick={() => callRatings("GET")}
+            disabled={loading}
+          >
+            {loading ? "Sending request…" : "Send GET request"}
+          </button>
+          <button className="refresh-button test-submit" type="submit" disabled={loading}>
+            {loading ? "Sending request…" : "Send POST request"}
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <section className="test-result error-card" role="alert">
+          <h2>Request failed</h2>
+          <p>{error}</p>
+        </section>
+      )}
+      {responseData && (
+        <section className="test-result" aria-live="polite">
+          <h2>API response</h2>
+          <pre>{JSON.stringify(responseData, null, 2)}</pre>
+        </section>
+      )}
+
+      <footer>
+        Movie Ratings <span aria-hidden="true">·</span> Data from OMDb and TMDB.
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </footer>
+    </main>
+  );
+}
+
+function App() {
+  return window.location.pathname.replace(/\/+$/, "") === "/test"
+    ? <RatingsTestPage />
+    : <RatingsPage />;
+}
+
+createRoot(document.getElementById("root")).render(<App />);

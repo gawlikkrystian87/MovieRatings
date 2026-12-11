@@ -74,6 +74,25 @@ h1 {
   font-size: 15px;
 }
 
+.test-link {
+  display: inline-block;
+  margin-top: 16px;
+  color: #b3aaff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.test-link:hover {
+  color: #d0caff;
+  text-decoration: underline;
+}
+
+.back-link {
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
 .refresh-button,
 .retry-button {
   display: inline-flex;
@@ -315,6 +334,96 @@ tbody tr:first-child td {
   flex-shrink: 0;
 }
 
+.test-form,
+.test-result {
+  padding: 26px;
+  border: 1px solid #2b303d;
+  border-radius: 14px;
+  background: rgb(25 29 39 / 92%);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 14%);
+}
+
+.test-form label {
+  display: block;
+  margin-bottom: 10px;
+  color: #eef0f6;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.test-form label span {
+  margin-left: 8px;
+  color: #9299a8;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.test-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 136px;
+  padding: 13px 15px;
+  border: 1px solid #343a49;
+  border-radius: 9px;
+  outline: none;
+  background: #141821;
+  color: #eef0f6;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.test-form textarea:focus {
+  border-color: #786ce0;
+  box-shadow: 0 0 0 3px rgb(120 108 224 / 16%);
+}
+
+.test-form textarea::placeholder {
+  color: #666d7c;
+}
+
+.test-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.test-submit {
+  margin-top: 16px;
+  background: #302b4d;
+}
+
+.test-result {
+  margin-top: 20px;
+}
+
+.test-result h2 {
+  margin: 0 0 16px;
+  color: #eef0f6;
+  font-size: 16px;
+}
+
+.test-result p {
+  margin: 0;
+  color: #e39b9b;
+  font-size: 13px;
+}
+
+.test-result pre {
+  overflow: auto;
+  max-height: 560px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #2b303d;
+  border-radius: 9px;
+  background: #141821;
+  color: #dce0e9;
+  font: 12px/1.6 Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .loader {
   width: 18px;
   height: 18px;
@@ -351,6 +460,10 @@ footer span {
     margin-bottom: 30px;
   }
 
+  .back-link {
+    margin-top: 20px;
+  }
+
   .refresh-button {
     margin-top: 20px;
   }
@@ -376,6 +489,10 @@ footer span {
     gap: 16px;
   }
 
+  .back-link {
+    margin-top: 0;
+  }
+
   .refresh-button {
     margin-top: 0;
   }
@@ -383,6 +500,11 @@ footer span {
   .error-card {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .test-form,
+  .test-result {
+    padding: 20px;
   }
 }
 

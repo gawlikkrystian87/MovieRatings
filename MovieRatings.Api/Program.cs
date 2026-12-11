@@ -8,6 +8,7 @@ var connectionString = builder.Configuration.GetConnectionString("MovieRatings")
 builder.Services.AddSingleton<NpgsqlDataSource>(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<MovieRatingRepository>();
 builder.Services.AddHttpClient<OmdbClient>();
+builder.Services.AddHttpClient<TmdbClient>();
 
 var app = builder.Build();
 
@@ -23,6 +24,7 @@ app.MapPost("/api/ratings", async (
     RatingsRequest request,
     MovieRatingRepository ratings,
     OmdbClient omdb,
+    TmdbClient tmdb,
     CancellationToken cancellationToken) =>
 {
     if (request.Titles is null || request.Titles.Count is < 1 or > 20)
@@ -48,6 +50,25 @@ app.MapPost("/api/ratings", async (
         try
         {
             var result = await omdb.FindAsync(title, cancellationToken);
+            if (!result.Found)
+            {
+                var englishTitle = await tmdb.FindEnglishTitleAsync(title, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(englishTitle))
+                {
+                    var translatedResult = await omdb.FindAsync(englishTitle, cancellationToken);
+                    result = translatedResult with
+                    {
+                        Query = title,
+                        Aliases = translatedResult.Found
+                            ? translatedResult.Aliases
+                                .Append(title)
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
+                                .ToArray()
+                            : []
+                    };
+                }
+            }
+
             if (result.Found)
             {
                 await ratings.SaveAsync(title, result, cancellationToken);
@@ -66,6 +87,20 @@ app.MapPost("/api/ratings", async (
         {
             return Results.Problem(
                 title: "OMDb request failed",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+        catch (TmdbConfigurationException exception)
+        {
+            return Results.Problem(
+                title: "TMDB configuration error",
+                detail: exception.Message,
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (TmdbException exception)
+        {
+            return Results.Problem(
+                title: "TMDB request failed",
                 detail: exception.Message,
                 statusCode: StatusCodes.Status502BadGateway);
         }

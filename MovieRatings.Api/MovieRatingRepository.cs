@@ -167,7 +167,9 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
             await using var aliasCommand = dataSource.CreateCommand(
                 """
                 INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
-                VALUES ($1, $2, $3), ($4, $5, $3)
+                SELECT DISTINCT ON (title_key) title_key, alias_title, imdb_id
+                FROM (VALUES ($1, $2, $3), ($4, $5, $3)) AS aliases(title_key, alias_title, imdb_id)
+                ORDER BY title_key, alias_title
                 ON CONFLICT (title_key) DO UPDATE
                 SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
                 """);
