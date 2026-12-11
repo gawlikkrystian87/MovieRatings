@@ -23,6 +23,35 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<MovieRatingResult>> ListAsync(CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT query_title, title, year, imdb_id, imdb_rating, ratings_json
+            FROM movie_ratings
+            ORDER BY cached_at DESC, query_title;
+            """);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var results = new List<MovieRatingResult>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var ratings = JsonSerializer.Deserialize<List<MovieSourceRating>>(reader.GetString(5))
+                ?? [];
+            results.Add(new MovieRatingResult(
+                reader.GetString(0),
+                true,
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                ratings,
+                true));
+        }
+
+        return results;
+    }
+
     public async Task<MovieRatingResult?> FindAsync(string query, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(

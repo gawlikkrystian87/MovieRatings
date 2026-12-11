@@ -13,7 +13,11 @@ A .NET API that accepts movie titles in English or Polish, checks PostgreSQL for
 
 The API listens on `http://localhost:8080`. PostgreSQL is available only inside the Compose network. Its data persists in the `movie-ratings-data` volume. The sample database password is intended for local development; change `POSTGRES_PASSWORD` for other deployments.
 
+The React frontend is available at `http://localhost:3000`. It lists saved movie ratings and can be refreshed to load the latest records.
+
 ## Endpoint
+
+`GET /api/ratings` returns the saved ratings, most recently cached first.
 
 `POST /api/ratings`
 

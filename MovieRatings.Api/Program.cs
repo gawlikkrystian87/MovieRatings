@@ -14,6 +14,11 @@ var app = builder.Build();
 var repository = app.Services.GetRequiredService<MovieRatingRepository>();
 await repository.InitializeAsync();
 
+app.MapGet("/api/ratings", async (
+    MovieRatingRepository ratings,
+    CancellationToken cancellationToken) =>
+    Results.Ok(new RatingsResponse(await ratings.ListAsync(cancellationToken))));
+
 app.MapPost("/api/ratings", async (
     RatingsRequest request,
     MovieRatingRepository ratings,
