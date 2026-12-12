@@ -92,7 +92,10 @@ function RatingsPage() {
                     <td>
                       {movie.voteAverage ? (
                         <span className="rating-pill">
-                          <span aria-hidden="true">★</span> {movie.voteAverage}
+                          <span aria-hidden="true">
+                            {movie.mediaType === "movie" ? "🎬" : movie.mediaType === "tv" ? "📺" : "🎞️"}
+                          </span>{" "}
+                          {movie.voteAverage}
                         </span>
                       ) : "—"}
                     </td>

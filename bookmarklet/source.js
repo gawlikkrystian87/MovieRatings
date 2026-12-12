@@ -12,6 +12,16 @@
     return title.trim().replace(/\s+/g, " ").toLocaleLowerCase();
   }
 
+  function getMediaIcon(mediaType) {
+    if (mediaType === "movie") {
+      return "🎬";
+    }
+    if (mediaType === "tv") {
+      return "📺";
+    }
+    return "🎞️";
+  }
+
   function addRatingToCard(card) {
     const title = card.getAttribute("aria-label")?.trim();
     const movie = title && ratingsByTitle.get(normalizeTitle(title));
@@ -21,7 +31,7 @@
 
     const score = Number.parseFloat(movie.voteAverage);
     const rating = Number.isFinite(score)
-      ? `⭐ ${(Math.trunc(score * 10) / 10).toFixed(1)}`
+      ? `${getMediaIcon(movie.mediaType)} ${(Math.trunc(score * 10) / 10).toFixed(1)}`
       : "";
     const details = [
       movie.title && `Title: ${movie.title}`,
