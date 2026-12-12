@@ -3,7 +3,7 @@
  */
 (async function runMovieRatingsBookmarklet() {
   const API_URL = "http://localhost:8080/api/ratings";
-  const CARD_SELECTOR = '[data-uia="standard-card"][aria-label]';
+  const CARD_SELECTOR = '[data-uia="standard-card"][aria-label], [data-uia="progress-card"][aria-label]';
   const OBSERVER_KEY = "__movieRatingsBookmarkletObserver";
   const ratingsByTitle = new Map();
   const decoratedCards = new Set();
@@ -19,17 +19,14 @@
       return;
     }
 
-    const ratings = Array.isArray(movie.ratings) ? movie.ratings : [];
-    const imdbRating = movie.imdbRating && movie.imdbRating !== "N/A"
-      ? `IMDb ${movie.imdbRating}`
+    const score = Number.parseFloat(movie.voteAverage);
+    const rating = Number.isFinite(score)
+      ? `⭐ ${(Math.trunc(score * 10) / 10).toFixed(1)}`
       : "";
-    const primaryRating = imdbRating
-      || (ratings[0] ? `${ratings[0].source}: ${ratings[0].value}` : "No rating");
     const details = [
       movie.title && `Title: ${movie.title}`,
       movie.year && `Year: ${movie.year}`,
-      imdbRating,
-      ...ratings.map(({ source, value }) => `${source}: ${value}`),
+      rating,
     ].filter(Boolean);
 
     let badge = [...card.children].find((child) =>
@@ -46,7 +43,7 @@
         overflow: "hidden",
         padding: "6px 9px",
         border: "1px solid rgba(255,255,255,.25)",
-        borderLeft: "3px solid #f5c518",
+        borderLeft: "3px solid #01b4e4",
         borderRadius: "4px",
         background: "rgba(20,20,20,.94)",
         color: "#fff",
@@ -62,7 +59,7 @@
       }
     }
 
-    badge.textContent = movie.found ? primaryRating : "Not found";
+    badge.textContent = movie.found ? rating || "No rating" : "Not found";
     badge.title = details.join(" | ") || "No rating found";
     badge.setAttribute("aria-label", badge.title);
     decoratedCards.add(card);

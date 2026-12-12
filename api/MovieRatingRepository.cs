@@ -9,51 +9,36 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
     {
         await using var command = dataSource.CreateCommand(
             """
+            DO $$
+            BEGIN
+                IF (to_regclass('public.movie_ratings') IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'movie_ratings' AND column_name = 'tmdb_key'
+                )) OR (to_regclass('public.movie_title_aliases') IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'movie_title_aliases' AND column_name = 'tmdb_key'
+                )) THEN
+                    DROP TABLE IF EXISTS movie_title_aliases;
+                    DROP TABLE IF EXISTS movie_ratings;
+                END IF;
+            END $$;
+
             CREATE TABLE IF NOT EXISTS movie_ratings (
-                title_key TEXT PRIMARY KEY,
+                tmdb_key TEXT PRIMARY KEY,
                 query_title TEXT NOT NULL,
+                tmdb_id TEXT NOT NULL,
+                media_type TEXT NOT NULL,
                 title TEXT NOT NULL,
                 year TEXT,
-                imdb_id TEXT,
-                imdb_rating TEXT,
-                ratings_json TEXT NOT NULL,
+                vote_average TEXT,
                 cached_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
 
             CREATE TABLE IF NOT EXISTS movie_title_aliases (
                 title_key TEXT PRIMARY KEY,
-                alias_title TEXT,
-                imdb_id TEXT NOT NULL
+                alias_title TEXT NOT NULL,
+                tmdb_key TEXT NOT NULL REFERENCES movie_ratings(tmdb_key) ON DELETE CASCADE
             );
-
-            ALTER TABLE movie_title_aliases
-            ADD COLUMN IF NOT EXISTS alias_title TEXT;
-
-            UPDATE movie_title_aliases
-            SET alias_title = title_key
-            WHERE alias_title IS NULL;
-
-            ALTER TABLE movie_title_aliases
-            ALTER COLUMN alias_title SET NOT NULL;
-
-            INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
-            SELECT title_key, query_title, imdb_id
-            FROM movie_ratings
-            WHERE imdb_id IS NOT NULL
-            ON CONFLICT (title_key) DO UPDATE
-            SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
-
-            INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
-            SELECT DISTINCT ON (title_key) title_key, title, imdb_id
-            FROM (
-                SELECT upper(regexp_replace(trim(title), '\s+', ' ', 'g')) AS title_key,
-                       title, imdb_id, cached_at
-                FROM movie_ratings
-                WHERE imdb_id IS NOT NULL
-            ) AS normalized_titles
-            ORDER BY title_key, cached_at DESC, title, imdb_id
-            ON CONFLICT (title_key) DO UPDATE
-            SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
             """);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -62,11 +47,11 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
     {
         await using var command = dataSource.CreateCommand(
             """
-            SELECT query_title, title, year, imdb_id, imdb_rating, ratings_json,
+            SELECT query_title, title, year, tmdb_id, media_type, vote_average,
                    COALESCE((
                        SELECT json_agg(DISTINCT alias_title ORDER BY alias_title)::text
                        FROM movie_title_aliases
-                       WHERE imdb_id = movie_ratings.imdb_id
+                       WHERE tmdb_key = movie_ratings.tmdb_key
                    ), '[]')
             FROM movie_ratings
             ORDER BY cached_at DESC, query_title;
@@ -76,8 +61,6 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
         var results = new List<MovieRatingResult>();
         while (await reader.ReadAsync(cancellationToken))
         {
-            var ratings = JsonSerializer.Deserialize<List<MovieSourceRating>>(reader.GetString(5))
-                ?? [];
             results.Add(new MovieRatingResult(
                 reader.GetString(0),
                 true,
@@ -85,7 +68,7 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
                 reader.IsDBNull(2) ? null : reader.GetString(2),
                 reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.IsDBNull(4) ? null : reader.GetString(4),
-                ratings,
+                reader.IsDBNull(5) ? null : reader.GetString(5),
                 true,
                 JsonSerializer.Deserialize<List<string>>(reader.GetString(6)) ?? []));
         }
@@ -97,24 +80,19 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
     {
         await using var command = dataSource.CreateCommand(
             """
-            SELECT title, year, imdb_id, imdb_rating, ratings_json,
+            SELECT movie_ratings.query_title, title, year, tmdb_id, media_type, vote_average,
                    COALESCE((
                        SELECT json_agg(DISTINCT alias_title ORDER BY alias_title)::text
                        FROM movie_title_aliases
-                       WHERE imdb_id = movie_ratings.imdb_id
+                       WHERE tmdb_key = movie_ratings.tmdb_key
                    ), '[]')
             FROM movie_ratings
-            WHERE title_key = $1
-               OR imdb_id = (
-                   SELECT imdb_id
-                   FROM movie_title_aliases
-                   WHERE title_key = $1
-               )
-               OR lower(trim(title)) = lower(trim($2))
+            WHERE tmdb_key = (
+                SELECT tmdb_key FROM movie_title_aliases WHERE title_key = $1
+            )
             LIMIT 1;
             """);
         command.Parameters.AddWithValue(NormalizeTitle(query));
-        command.Parameters.AddWithValue(query.Trim());
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -122,67 +100,81 @@ public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
             return null;
         }
 
-        var ratings = JsonSerializer.Deserialize<List<MovieSourceRating>>(reader.GetString(4))
-            ?? [];
         return new MovieRatingResult(
             query,
             true,
-            reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
+            reader.GetString(1),
             reader.IsDBNull(2) ? null : reader.GetString(2),
             reader.IsDBNull(3) ? null : reader.GetString(3),
-            ratings,
+            reader.IsDBNull(4) ? null : reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
             true,
-            JsonSerializer.Deserialize<List<string>>(reader.GetString(5)) ?? []);
+            JsonSerializer.Deserialize<List<string>>(reader.GetString(6)) ?? []);
     }
 
-    public async Task SaveAsync(
-        string query,
-        MovieRatingResult result,
-        CancellationToken cancellationToken)
+    public async Task<bool> DeleteAsync(string title, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
             """
+            DELETE FROM movie_ratings
+            WHERE tmdb_key = (
+                SELECT tmdb_key FROM movie_title_aliases WHERE title_key = $1
+            )
+            RETURNING tmdb_key;
+            """);
+        command.Parameters.AddWithValue(NormalizeTitle(title));
+        return await command.ExecuteScalarAsync(cancellationToken) is not null;
+    }
+
+    public async Task SaveAsync(
+        MovieRatingResult result,
+        CancellationToken cancellationToken)
+    {
+        if (!result.Found ||
+            string.IsNullOrWhiteSpace(result.TmdbId) ||
+            string.IsNullOrWhiteSpace(result.MediaType) ||
+            string.IsNullOrWhiteSpace(result.Title))
+        {
+            throw new InvalidOperationException("Only a found TMDB result with an ID, media type, and title can be cached.");
+        }
+
+        var tmdbKey = $"{result.MediaType}:{result.TmdbId}";
+        await using var command = dataSource.CreateCommand(
+            """
             INSERT INTO movie_ratings
-                (title_key, query_title, title, year, imdb_id, imdb_rating, ratings_json)
+                (tmdb_key, query_title, tmdb_id, media_type, title, year, vote_average)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (title_key) DO UPDATE SET
+            ON CONFLICT (tmdb_key) DO UPDATE SET
                 query_title = EXCLUDED.query_title,
+                tmdb_id = EXCLUDED.tmdb_id,
+                media_type = EXCLUDED.media_type,
                 title = EXCLUDED.title,
                 year = EXCLUDED.year,
-                imdb_id = EXCLUDED.imdb_id,
-                imdb_rating = EXCLUDED.imdb_rating,
-                ratings_json = EXCLUDED.ratings_json,
+                vote_average = EXCLUDED.vote_average,
                 cached_at = NOW();
             """);
-        var canonicalKey = string.IsNullOrWhiteSpace(result.ImdbId)
-            ? NormalizeTitle(query)
-            : result.ImdbId;
-        command.Parameters.AddWithValue(canonicalKey);
-        command.Parameters.AddWithValue(query.Trim());
-        command.Parameters.AddWithValue(result.Title ?? query.Trim());
+        command.Parameters.AddWithValue(tmdbKey);
+        command.Parameters.AddWithValue(result.Query.Trim());
+        command.Parameters.AddWithValue(result.TmdbId);
+        command.Parameters.AddWithValue(result.MediaType);
+        command.Parameters.AddWithValue(result.Title);
         command.Parameters.AddWithValue((object?)result.Year ?? DBNull.Value);
-        command.Parameters.AddWithValue((object?)result.ImdbId ?? DBNull.Value);
-        command.Parameters.AddWithValue((object?)result.ImdbRating ?? DBNull.Value);
-        command.Parameters.AddWithValue(JsonSerializer.Serialize(result.Ratings));
+        command.Parameters.AddWithValue((object?)result.VoteAverage ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(result.ImdbId))
+        foreach (var alias in result.Aliases.Append(result.Query).Append(result.Title)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
         {
             await using var aliasCommand = dataSource.CreateCommand(
                 """
-                INSERT INTO movie_title_aliases (title_key, alias_title, imdb_id)
-                SELECT DISTINCT ON (title_key) title_key, alias_title, imdb_id
-                FROM (VALUES ($1, $2, $5), ($3, $4, $5)) AS aliases(title_key, alias_title, imdb_id)
-                ORDER BY title_key, alias_title
+                INSERT INTO movie_title_aliases (title_key, alias_title, tmdb_key)
+                VALUES ($1, $2, $3)
                 ON CONFLICT (title_key) DO UPDATE
-                SET alias_title = EXCLUDED.alias_title, imdb_id = EXCLUDED.imdb_id;
+                SET alias_title = EXCLUDED.alias_title, tmdb_key = EXCLUDED.tmdb_key;
                 """);
-            aliasCommand.Parameters.AddWithValue(NormalizeTitle(query));
-            aliasCommand.Parameters.AddWithValue(query.Trim());
-            aliasCommand.Parameters.AddWithValue(NormalizeTitle(result.Title ?? query));
-            aliasCommand.Parameters.AddWithValue(result.Title ?? query.Trim());
-            aliasCommand.Parameters.AddWithValue(result.ImdbId);
+            aliasCommand.Parameters.AddWithValue(NormalizeTitle(alias));
+            aliasCommand.Parameters.AddWithValue(alias.Trim());
+            aliasCommand.Parameters.AddWithValue(tmdbKey);
             await aliasCommand.ExecuteNonQueryAsync(cancellationToken);
         }
     }

@@ -36,7 +36,7 @@ function RatingsPage() {
         <div>
           <p className="eyebrow">YOUR COLLECTION</p>
           <h1>Movie ratings</h1>
-          <p className="subtitle">Ratings saved from your movie lookups.</p>
+          <p className="subtitle">TMDB ratings saved from your movie lookups.</p>
           <a className="test-link" href="/test">Open the API tester →</a>
         </div>
         <button className="refresh-button" onClick={loadRatings} disabled={loading}>
@@ -80,8 +80,7 @@ function RatingsPage() {
                 <tr>
                   <th scope="col">Movie</th>
                   <th scope="col">Year</th>
-                  <th scope="col">IMDb</th>
-                  <th scope="col">Other ratings</th>
+                  <th scope="col">TMDB rating</th>
                   <th scope="col">Known titles</th>
                 </tr>
               </thead>
@@ -91,23 +90,11 @@ function RatingsPage() {
                     <td className="movie-title">{movie.title}</td>
                     <td className="muted-cell">{movie.year || "—"}</td>
                     <td>
-                      {movie.imdbRating && movie.imdbRating !== "N/A" ? (
+                      {movie.voteAverage ? (
                         <span className="rating-pill">
-                          <span aria-hidden="true">★</span> {movie.imdbRating}
+                          <span aria-hidden="true">★</span> {movie.voteAverage}
                         </span>
                       ) : "—"}
-                    </td>
-                    <td>
-                      <div className="source-ratings">
-                        {movie.ratings?.length
-                          ? movie.ratings.map((rating) => (
-                            <span className="source-rating" key={rating.source}>
-                              <span>{rating.source}</span>
-                              <strong>{rating.value}</strong>
-                            </span>
-                          ))
-                          : <span className="muted-cell">—</span>}
-                      </div>
                     </td>
                     <td>
                       <div className="movie-aliases">
@@ -124,7 +111,7 @@ function RatingsPage() {
         </section>
       )}
       <footer>
-        Movie Ratings <span aria-hidden="true">·</span> Data from OMDb and TMDB.
+        Movie Ratings <span aria-hidden="true">·</span> Data from TMDB.
         This product uses the TMDB API but is not endorsed or certified by TMDB.
       </footer>
     </main>
@@ -151,18 +138,28 @@ function RatingsTestPage() {
         }),
       });
 
-      let data;
-      try {
-        data = await response.json();
-      } catch {
-        throw new Error(`Could not read the API response (${response.status}).`);
+      let data = null;
+      if (response.status !== 204) {
+        const responseText = await response.text();
+        if (responseText) {
+          try {
+            data = JSON.parse(responseText);
+          } catch {
+            throw new Error(`Could not read the API response (${response.status}).`);
+          }
+        }
       }
 
       if (!response.ok) {
-        throw new Error(data.error || data.detail || data.title || `Request failed (${response.status}).`);
+        throw new Error(data?.error || data?.detail || data?.title || `Request failed (${response.status}).`);
       }
 
-      setResponseData(data);
+      setResponseData(data || {
+        status: response.status,
+        message: response.status === 204
+          ? "Movie deleted from the internal database."
+          : "Request completed successfully.",
+      });
     } catch (requestError) {
       setError(requestError.message || "Could not send the request.");
     } finally {
@@ -196,6 +193,18 @@ function RatingsTestPage() {
     callApi("/api/tmdb", "POST", { titles: titleList });
   }
 
+  function deleteMovie() {
+    const titleList = getTitleList();
+    if (titleList.length !== 1) {
+      setError("Enter exactly one movie title to delete.");
+      setResponseData(null);
+      return;
+    }
+
+    const query = new URLSearchParams({ title: titleList[0] });
+    callApi(`/api/ratings?${query}`, "DELETE", null);
+  }
+
   function submitTitles(event) {
     event.preventDefault();
     callRatings("POST");
@@ -213,7 +222,7 @@ function RatingsTestPage() {
       </header>
 
       <form className="test-form" onSubmit={submitTitles}>
-        <label htmlFor="movie-titles">Movie titles <span>One title per line</span></label>
+        <label htmlFor="movie-titles">Movie titles <span>One title per line; deletion requires exactly one</span></label>
         <textarea
           id="movie-titles"
           value={titles}
@@ -241,6 +250,14 @@ function RatingsTestPage() {
           >
             {loading ? "Sending request…" : "Call TMDB directly"}
           </button>
+          <button
+            className="refresh-button test-submit"
+            type="button"
+            onClick={deleteMovie}
+            disabled={loading}
+          >
+            {loading ? "Sending request…" : "Delete movie from cache"}
+          </button>
         </div>
       </form>
 
@@ -258,7 +275,7 @@ function RatingsTestPage() {
       )}
 
       <footer>
-        Movie Ratings <span aria-hidden="true">·</span> Data from OMDb and TMDB.
+        Movie Ratings <span aria-hidden="true">·</span> Data from TMDB.
         This product uses the TMDB API but is not endorsed or certified by TMDB.
       </footer>
     </main>

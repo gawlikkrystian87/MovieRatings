@@ -9,7 +9,7 @@ builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
         policy.WithOrigins(bookmarkletOrigins)
-            .WithMethods("POST")
+            .WithMethods("POST", "DELETE")
             .WithHeaders("Content-Type"));
 });
 
@@ -17,7 +17,6 @@ var connectionString = builder.Configuration.GetConnectionString("MovieRatings")
     ?? throw new InvalidOperationException("ConnectionStrings:MovieRatings must be configured.");
 builder.Services.AddSingleton<NpgsqlDataSource>(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<MovieRatingRepository>();
-builder.Services.AddHttpClient<OmdbClient>();
 builder.Services.AddHttpClient<TmdbClient>();
 
 var app = builder.Build();
@@ -30,6 +29,21 @@ app.MapGet("/api/ratings", async (
     MovieRatingRepository ratings,
     CancellationToken cancellationToken) =>
     Results.Ok(new RatingsResponse(await ratings.ListAsync(cancellationToken))));
+
+app.MapDelete("/api/ratings", async (
+    string? title,
+    MovieRatingRepository ratings,
+    CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(title) || title.Length > 200)
+    {
+        return Results.BadRequest(new { error = "Provide a movie title of 1 to 200 non-whitespace characters." });
+    }
+
+    return await ratings.DeleteAsync(title, cancellationToken)
+        ? Results.NoContent()
+        : Results.NotFound();
+});
 
 app.MapPost("/api/tmdb", async (
     TmdbRequest request,
@@ -51,8 +65,15 @@ app.MapPost("/api/tmdb", async (
     {
         try
         {
-            var englishTitle = await tmdb.FindEnglishTitleAsync(title, cancellationToken);
-            results.Add(new TmdbResult(title, englishTitle is not null, englishTitle));
+            var movie = await tmdb.FindAsync(title, cancellationToken);
+            results.Add(new TmdbResult(
+                title,
+                movie is not null,
+                movie?.Title,
+                movie?.Year,
+                movie?.TmdbId,
+                movie?.MediaType,
+                movie?.VoteAverage));
         }
         catch (TmdbConfigurationException exception)
         {
@@ -76,7 +97,6 @@ app.MapPost("/api/tmdb", async (
 app.MapPost("/api/ratings", async (
     RatingsRequest request,
     MovieRatingRepository ratings,
-    OmdbClient omdb,
     TmdbClient tmdb,
     CancellationToken cancellationToken) =>
 {
@@ -102,46 +122,28 @@ app.MapPost("/api/ratings", async (
 
         try
         {
-            var result = await omdb.FindAsync(title, cancellationToken);
-            if (!result.Found)
+            var movie = await tmdb.FindAsync(title, cancellationToken);
+            if (movie is null)
             {
-                var englishTitle = await tmdb.FindEnglishTitleAsync(title, cancellationToken);
-                if (!string.IsNullOrWhiteSpace(englishTitle))
-                {
-                    var translatedResult = await omdb.FindAsync(englishTitle, cancellationToken);
-                    result = translatedResult with
-                    {
-                        Query = title,
-                        Aliases = translatedResult.Found
-                            ? translatedResult.Aliases
-                                .Append(title)
-                                .Distinct(StringComparer.OrdinalIgnoreCase)
-                                .ToArray()
-                            : []
-                    };
-                }
+                results.Add(new MovieRatingResult(title, false, null, null, null, null, null, false, []));
+                continue;
             }
 
-            if (result.Found)
-            {
-                await ratings.SaveAsync(title, result, cancellationToken);
-            }
-
+            var aliases = new[] { title, movie.Title, movie.OriginalTitle }
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var result = new MovieRatingResult(
+                title,
+                true,
+                movie.Title,
+                movie.Year,
+                movie.TmdbId,
+                movie.MediaType,
+                movie.VoteAverage,
+                false,
+                aliases);
+            await ratings.SaveAsync(result, cancellationToken);
             results.Add(result);
-        }
-        catch (OmdbConfigurationException exception)
-        {
-            return Results.Problem(
-                title: "OMDb configuration error",
-                detail: exception.Message,
-                statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
-        catch (OmdbException exception)
-        {
-            return Results.Problem(
-                title: "OMDb request failed",
-                detail: exception.Message,
-                statusCode: StatusCodes.Status502BadGateway);
         }
         catch (TmdbConfigurationException exception)
         {

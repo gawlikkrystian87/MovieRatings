@@ -1,10 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Api;
 
 public sealed class TmdbClient(HttpClient httpClient, IConfiguration configuration)
 {
-    public async Task<string?> FindEnglishTitleAsync(
+    public async Task<TmdbMovie?> FindAsync(
         string title,
         CancellationToken cancellationToken)
     {
@@ -15,7 +16,7 @@ public sealed class TmdbClient(HttpClient httpClient, IConfiguration configurati
         }
 
         var searchUrl =
-            $"https://api.themoviedb.org/3/search/movie?api_key={Uri.EscapeDataString(apiKey)}&query={Uri.EscapeDataString(title)}&language=pl-PL&include_adult=false";
+            $"https://api.themoviedb.org/3/search/multi?api_key={Uri.EscapeDataString(apiKey)}&query={Uri.EscapeDataString(title)}&language=pl-PL&include_adult=false";
         using var searchDocument = await GetJsonAsync(searchUrl, cancellationToken);
         if (!searchDocument.RootElement.TryGetProperty("results", out var results) ||
             results.ValueKind != JsonValueKind.Array)
@@ -23,24 +24,48 @@ public sealed class TmdbClient(HttpClient httpClient, IConfiguration configurati
             throw new TmdbException("TMDB returned an unexpected search response.");
         }
 
-        if (results.GetArrayLength() == 0)
+        var result = results.EnumerateArray().FirstOrDefault(candidate =>
+            (GetString(candidate, "media_type") is "movie" or "tv") &&
+            (GetString(candidate, "title") is not null || GetString(candidate, "name") is not null));
+        if (result.ValueKind != JsonValueKind.Object)
         {
             return null;
         }
 
-        if (!results[0].TryGetProperty("id", out var idElement) ||
-            !idElement.TryGetInt32(out var movieId))
+        var mediaType = GetString(result, "media_type");
+        var matchedTitle = GetString(result, "title") ?? GetString(result, "name");
+        var originalTitle = GetString(result, "original_title") ?? GetString(result, "original_name") ?? matchedTitle;
+        var tmdbId = result.TryGetProperty("id", out var idElement) &&
+            idElement.ValueKind == JsonValueKind.Number &&
+            idElement.TryGetInt64(out var id)
+                ? id.ToString(CultureInfo.InvariantCulture)
+                : null;
+        if (string.IsNullOrWhiteSpace(mediaType) ||
+            string.IsNullOrWhiteSpace(matchedTitle) ||
+            string.IsNullOrWhiteSpace(originalTitle) ||
+            tmdbId is null)
         {
-            throw new TmdbException("TMDB returned a search result without a valid movie ID.");
+            throw new TmdbException("TMDB returned a search result without required movie details.");
         }
 
-        var detailsUrl =
-            $"https://api.themoviedb.org/3/movie/{movieId}?api_key={Uri.EscapeDataString(apiKey)}&language=en-US";
-        using var detailsDocument = await GetJsonAsync(detailsUrl, cancellationToken);
-        var englishTitle = GetString(detailsDocument.RootElement, "title");
-        return string.IsNullOrWhiteSpace(englishTitle)
-            ? throw new TmdbException("TMDB returned movie details without an English title.")
-            : englishTitle;
+        var releaseDate = mediaType == "movie"
+            ? GetString(result, "release_date")
+            : GetString(result, "first_air_date");
+        var year = releaseDate is { Length: >= 4 } && int.TryParse(
+            releaseDate.AsSpan(0, 4),
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out _)
+                ? releaseDate[..4]
+                : null;
+        var voteAverage = result.TryGetProperty("vote_average", out var voteAverageElement) &&
+            voteAverageElement.ValueKind == JsonValueKind.Number &&
+            voteAverageElement.TryGetDecimal(out var voteAverageValue) &&
+            voteAverageValue is > 0 and <= 10
+                ? $"{voteAverageValue.ToString(CultureInfo.InvariantCulture)}/10"
+                : null;
+
+        return new TmdbMovie(matchedTitle, originalTitle, year, tmdbId, mediaType, voteAverage);
     }
 
     private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken cancellationToken)
@@ -79,6 +104,14 @@ public sealed class TmdbClient(HttpClient httpClient, IConfiguration configurati
             ? property.GetString()
             : null;
 }
+
+public sealed record TmdbMovie(
+    string Title,
+    string OriginalTitle,
+    string? Year,
+    string TmdbId,
+    string MediaType,
+    string? VoteAverage);
 
 public sealed class TmdbConfigurationException(string message) : Exception(message);
 

@@ -250,29 +250,6 @@ tbody tr:first-child td {
   font-size: 11px;
 }
 
-.source-ratings {
-  display: flex;
-  min-width: 180px;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.source-rating {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  color: #989eac;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.source-rating strong {
-  color: #dce0e9;
-  font-size: 11px;
-  font-weight: 600;
-}
-
 .message-card {
   display: flex;
   min-height: 190px;
