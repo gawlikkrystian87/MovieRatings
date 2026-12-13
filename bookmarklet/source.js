@@ -19,7 +19,7 @@
     if (mediaType === "tv") {
       return "📺";
     }
-    return "🎞️";
+    return "❓";
   }
 
   function addRatingToCard(card) {

@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using Api.Models;
 
-namespace Api;
+namespace Api.Clients;
 
 public sealed class TmdbClient(HttpClient httpClient, IConfiguration configuration)
 {
@@ -104,14 +105,6 @@ public sealed class TmdbClient(HttpClient httpClient, IConfiguration configurati
             ? property.GetString()
             : null;
 }
-
-public sealed record TmdbMovie(
-    string Title,
-    string OriginalTitle,
-    string? Year,
-    string TmdbId,
-    string MediaType,
-    string? VoteAverage);
 
 public sealed class TmdbConfigurationException(string message) : Exception(message);
 

@@ -1,7 +1,8 @@
 using System.Text.Json;
 using Npgsql;
+using Api.Models;
 
-namespace Api;
+namespace Api.Repositories;
 
 public sealed class MovieRatingRepository(NpgsqlDataSource dataSource)
 {

@@ -1,0 +1,31 @@
+@baseUrl = http://localhost:5115
+
+### Get cached ratings
+GET {{baseUrl}}/api/ratings
+
+### Resolve and cache ratings
+POST {{baseUrl}}/api/ratings
+Content-Type: application/json
+
+{
+  "titles": ["The Matrix", "Nieznany Film"]
+}
+
+### Search TMDB
+POST {{baseUrl}}/api/tmdb
+Content-Type: application/json
+
+{
+  "titles": ["The Matrix", "Inception"]
+}
+
+### Invalid ratings request
+POST {{baseUrl}}/api/ratings
+Content-Type: application/json
+
+{
+  "titles": []
+}
+
+### Delete a cached rating
+DELETE {{baseUrl}}/api/ratings?title=The%20Matrix

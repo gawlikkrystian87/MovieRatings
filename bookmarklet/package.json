@@ -1,0 +1,12 @@
+{
+  "name": "movie-ratings-bookmarklet",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build-bookmarklet.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
