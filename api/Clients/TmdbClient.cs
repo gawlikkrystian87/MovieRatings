@@ -93,6 +93,10 @@ public sealed class TmdbClient(HttpClient httpClient, IConfiguration configurati
         {
             throw new TmdbException($"Could not reach TMDB: {exception.Message}");
         }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TmdbException($"TMDB request timed out: {exception.Message}");
+        }
         catch (JsonException exception)
         {
             throw new TmdbException($"TMDB returned invalid JSON: {exception.Message}");

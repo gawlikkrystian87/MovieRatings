@@ -121,11 +121,17 @@
 
     for (let index = 0; index < titles.length; index += 20) {
       const batch = titles.slice(index, index + 20);
-      const response = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ titles: batch }),
-      });
+      let response;
+      try {
+        response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ titles: batch }),
+        });
+      } catch (error) {
+        alert(`Unable to reach the Movie Ratings API at ${API_URL}. Make sure Movie Ratings is running and try again.`);
+        throw error;
+      }
       const data = await response.json();
 
       if (!response.ok) {
